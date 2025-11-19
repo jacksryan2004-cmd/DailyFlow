@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Daily Flow</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* iOS-like smooth font rendering */
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background-color: #F2F2F7; /* iOS System Gray 6 */
+            color: #1C1C1E;
+            /* Disable tap highlight on mobile */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Hide scrollbar but allow scrolling */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Bottom Sheet Animation */
+        .sheet-enter {
+            transform: translateY(100%);
+        }
+        .sheet-enter-active {
+            transform: translateY(0);
+            transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+        .sheet-exit {
+            transform: translateY(0);
+        }
+        .sheet-exit-active {
+            transform: translateY(100%);
+            transition: transform 0.2s ease-in;
+        }
+
+        /* Safe Area Insets for notched iPhones */
+        .safe-top {
+            padding-top: env(safe-area-inset-top);
+        }
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Checkbox Animation */
+        .checkbox-wrapper input:checked + div {
+            background-color: #34C759;
+            border-color: #34C759;
+        }
+        .checkbox-wrapper input:checked + div svg {
+            opacity: 1;
+        }
+        
+        /* Specific style for monthly goals checkboxes to be slightly smaller */
+        .goal-checkbox div {
+             border-radius: 6px; /* Rounded square for goals to differentiate or just keep consistency */
+        }
+
+        .task-item {
+            transition: all 0.2s ease-out;
+        }
+        .task-item.completed .task-title {
+            text-decoration: line-through;
+            color: #8E8E93;
+        }
+        .task-item.completed .task-time {
+            color: #AEAEB2;
+        }
+
+        /* Glassmorphism for sticky headers/nav */
+        .glass {
+            background: rgba(242, 242, 247, 0.85);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
+
+        /* iOS Toggle Switch */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #34C759;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #34C759;
+        }
+        
+        /* Day Selector Button Styles */
+        .day-btn.selected {
+            background-color: #007AFF;
+            color: white;
+            border-color: #007AFF;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="glass fixed top-0 w-full z-20 safe-top transition-all duration-300">
+        <div class="px-5 py-3">
+            <div class="flex justify-between items-end mb-2">
+                <div>
+                    <div id="currentDate" class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-0.5"></div>
+                    <h1 class="text-3xl font-bold tracking-tight text-black">Today</h1>
+                </div>
+                <!-- Progress Ring -->
+                <div class="relative w-10 h-10 flex items-center justify-center">
+                    <svg class="transform -rotate-90 w-10 h-10">
+                        <circle cx="20" cy="20" r="16" stroke="#E5E5EA" stroke-width="4" fill="transparent" />
+                        <circle id="progressRing" cx="20" cy="20" r="16" stroke="#007AFF" stroke-width="4" fill="transparent" stroke-dasharray="100" stroke-dashoffset="100" stroke-linecap="round" />
+                    </svg>
+                    <span id="progressText" class="absolute text-[10px] font-bold text-gray-400">0%</span>
+                </div>
+            </div>
+            <!-- Daily Quote -->
+            <div class="relative pb-2">
+                <p id="dailyQuote" class="text-sm text-gray-500 italic leading-tight pr-8"></p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Scroll Area -->
+    <main class="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar pt-40 pb-32 px-4 safe-bottom" id="mainContainer">
+        
+        <!-- Monthly Goals Section -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm mb-6 border border-gray-100">
+            <div class="flex justify-between items-center mb-3">
+                <h2 id="monthlyGoalsTitle" class="text-sm font-semibold text-gray-900 uppercase tracking-wide">Monthly Goals</h2>
+                <button onclick="openGoalModal()" class="text-[#007AFF] text-xs font-medium px-2 py-1 bg-blue-50 rounded-md hover:bg-blue-100 transition-colors">
+                    + Add
+                </button>
+            </div>
+            <div id="monthlyGoalsList" class="space-y-3">
+                <!-- Monthly goals injected here -->
+                <p class="text-gray-400 text-xs italic pl-1">No monthly goals yet.</p>
+            </div>
+        </div>
+
+        <!-- Tasks injected here via JS -->
+        <div id="taskList"></div>
+
+        <div id="emptyState" class="hidden flex flex-col items-center justify-center h-48 text-gray-400 mt-4">
+            <i data-lucide="coffee" class="w-12 h-12 mb-3 opacity-50"></i>
+            <p class="text-lg font-medium">No tasks yet</p>
+            <p class="text-sm">Tap + to add to your day</p>
+        </div>
+    </main>
+
+    <!-- Floating Action Button -->
+    <div class="fixed bottom-6 right-6 z-20 safe-bottom">
+        <button onclick="openSheet()" class="bg-[#007AFF] text-white w-14 h-14 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition-transform duration-200 hover:bg-[#0064D1]">
+            <i data-lucide="plus" class="w-8 h-8"></i>
+        </button>
+    </div>
+
+    <!-- Add Goal Modal (Centered) -->
+    <div id="goalModalOverlay" class="fixed inset-0 bg-black/30 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm opacity-0 transition-opacity duration-200">
+        <div class="bg-white rounded-2xl w-full max-w-xs p-5 shadow-2xl transform scale-95 transition-all duration-200" id="goalModalContent">
+            <h3 class="text-lg font-bold mb-4 text-center text-gray-900">New Monthly Goal</h3>
+            <form onsubmit="addMonthlyGoal(event)">
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1.5 ml-1">Goal Name</label>
+                        <input type="text" id="goalTitleInput" class="w-full bg-gray-100 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-[#007AFF]/50 outline-none transition-all" required placeholder="e.g. Gym 3x a week">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1.5 ml-1">Target Date (Optional)</label>
+                        <input type="date" id="goalDateInput" class="w-full bg-gray-100 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-[#007AFF]/50 outline-none transition-all text-gray-700">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1.5 ml-1">Est. Cost (Optional)</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-2.5 text-gray-500 text-sm">$</span>
+                            <input type="number" id="goalCostInput" step="0.01" class="w-full bg-gray-100 rounded-xl pl-6 pr-3 py-2.5 text-sm focus:ring-2 focus:ring-[#007AFF]/50 outline-none transition-all" placeholder="0.00">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex gap-3 mt-6">
+                    <button type="button" onclick="closeGoalModal()" class="flex-1 py-3 text-gray-500 font-medium text-sm bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors">Cancel</button>
+                    <button type="submit" class="flex-1 bg-[#007AFF] text-white py-3 rounded-xl font-semibold text-sm shadow-sm active:scale-95 transition-transform hover:bg-[#0064D1]">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Task Bottom Sheet (Overlay) -->
+    <div id="sheetOverlay" onclick="closeSheet()" class="fixed inset-0 bg-black/30 z-40 hidden opacity-0 transition-opacity duration-300"></div>
+    
+    <!-- Add Task Bottom Sheet (Content) -->
+    <div id="actionSheet" class="fixed bottom-0 left-0 right-0 bg-white z-50 rounded-t-3xl p-6 sheet-enter transition-transform duration-300 shadow-2xl safe-bottom overflow-y-auto max-h-[90vh]">
+        <div class="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mb-6"></div>
+        
+        <h2 class="text-xl font-bold mb-4">New Task</h2>
+        
+        <form id="addTaskForm" onsubmit="addTask(event)">
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Title</label>
+                <input type="text" id="taskInput" placeholder="e.g., Morning Routine" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 text-base focus:outline-none focus:ring-2 focus:ring-[#007AFF]/50 transition-all" required autocomplete="off">
+            </div>
+
+            <div class="flex gap-4 mb-4">
+                <div class="flex-1">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Start Time</label>
+                    <input type="time" id="timeInput" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 text-base focus:outline-none focus:ring-2 focus:ring-[#007AFF]/50" required>
+                </div>
+                <div class="flex-1">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">End Time (Optional)</label>
+                    <input type="time" id="endTimeInput" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 text-base focus:outline-none focus:ring-2 focus:ring-[#007AFF]/50">
+                </div>
+            </div>
+
+            <!-- Subtasks Input -->
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Subtasks / Description (Optional)</label>
+                <textarea id="subtasksInput" rows="3" placeholder="List items here (one per line)&#10;e.g. Brush teeth&#10;Make bed" class="w-full bg-gray-100 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#007AFF]/50 transition-all resize-none"></textarea>
+            </div>
+
+            <!-- Recurring Section -->
+            <div class="bg-gray-50 p-4 rounded-xl mb-6">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex flex-col">
+                        <span class="text-base font-medium text-gray-900">Repeat</span>
+                        <span class="text-xs text-gray-500">Regularly scheduled task</span>
+                    </div>
+                    <div class="relative inline-block w-12 h-7 align-middle select-none transition duration-200 ease-in">
+                        <input type="checkbox" name="recurring" id="recurringInput" class="toggle-checkbox absolute block w-7 h-7 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 ease-in-out border-gray-300 left-0" onchange="toggleRecurringOptions()"/>
+                        <label for="recurringInput" class="toggle-label block overflow-hidden h-7 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300 ease-in-out"></label>
+                    </div>
+                </div>
+
+                <!-- Day Selector (Hidden by default) -->
+                <div id="recurringDaysContainer" class="hidden transition-all duration-300 pt-2 border-t border-gray-200">
+                    <label class="block text-xs font-medium text-gray-500 mb-2">Repeat on</label>
+                    <div class="flex justify-between gap-1">
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="0" onclick="toggleDay(this)">S</button>
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="1" onclick="toggleDay(this)">M</button>
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="2" onclick="toggleDay(this)">T</button>
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="3" onclick="toggleDay(this)">W</button>
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="4" onclick="toggleDay(this)">T</button>
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="5" onclick="toggleDay(this)">F</button>
+                        <button type="button" class="day-btn w-9 h-9 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-500 flex items-center justify-center transition-all active:scale-95" data-day="6" onclick="toggleDay(this)">S</button>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="w-full bg-[#007AFF] text-white font-semibold py-4 rounded-xl active:scale-[0.98] transition-transform text-lg shadow-sm">
+                Add to Schedule
+            </button>
+        </form>
+    </div>
+
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // --- Data Management ---
+        
+        // Check if we are on a new day to reset tasks
+        function checkNewDayLogic() {
+            const lastOpened = localStorage.getItem('dailyFlowLastOpened');
+            const today = new Date().toDateString();
+            
+            if (lastOpened && lastOpened !== today) {
+                let currentTasks = JSON.parse(localStorage.getItem('dailyFlowTasks')) || [];
+                
+                // Filter: Keep only recurring tasks (remove one-time tasks from previous days)
+                const nextDayTasks = currentTasks.filter(t => t.recurring);
+                
+                // Reset completion status for recurring tasks
+                nextDayTasks.forEach(t => {
+                    t.completed = false;
+                    // Also reset subtasks if they exist
+                    if(t.subtasks && t.subtasks.length > 0) {
+                        t.subtasks.forEach(st => st.completed = false);
+                    }
+                });
+                
+                localStorage.setItem('dailyFlowTasks', JSON.stringify(nextDayTasks));
+            }
+            
+            localStorage.setItem('dailyFlowLastOpened', today);
+        }
+
+        checkNewDayLogic();
+
+        // State
+        let tasks = JSON.parse(localStorage.getItem('dailyFlowTasks')) || [];
+        let monthlyGoals = JSON.parse(localStorage.getItem('dailyFlowMonthlyGoals')) || [];
+        let expandedTasks = new Set(); // Track which tasks are expanded
+
+        // DOM Elements
+        const taskListEl = document.getElementById('taskList');
+        const emptyStateEl = document.getElementById('emptyState');
+        const sheetOverlay = document.getElementById('sheetOverlay');
+        const actionSheet = document.getElementById('actionSheet');
+        const dateEl = document.getElementById('currentDate');
+        const progressRing = document.getElementById('progressRing');
+        const progressText = document.getElementById('progressText');
+        const quoteEl = document.getElementById('dailyQuote');
+        const monthlyGoalsListEl = document.getElementById('monthlyGoalsList');
+        const monthlyGoalsTitleEl = document.getElementById('monthlyGoalsTitle');
+        const recurringInput = document.getElementById('recurringInput');
+        const recurringDaysContainer = document.getElementById('recurringDaysContainer');
+        
+        // Goal Modal Elements
+        const goalModalOverlay = document.getElementById('goalModalOverlay');
+        const goalModalContent = document.getElementById('goalModalContent');
+
+        // Date Setup
+        const options = { weekday: 'long', month: 'long', day: 'numeric' };
+        const now = new Date();
+        dateEl.textContent = now.toLocaleDateString('en-US', options);
+        monthlyGoalsTitleEl.textContent = `${now.toLocaleString('default', { month: 'long' })} Goals`;
+        
+        // Pre-fill time
+        const minutes = now.getMinutes();
+        const roundedMinutes = Math.ceil(minutes / 15) * 15;
+        now.setMinutes(roundedMinutes);
+        document.getElementById('timeInput').value = now.toTimeString().substring(0,5);
+
+        // --- Quote Logic ---
+        const quotes = [
+            "You have power over your mind - not outside events. Realize this, and you will find strength. – Marcus Aurelius",
+            "We suffer more often in imagination than in reality. – Seneca",
+            "It's not what happens to you, but how you react to it that matters. – Epictetus",
+            "Waste no more time arguing about what a good man should be. Be one. – Marcus Aurelius",
+            "He who fears death will never do anything worthy of a man who is alive. – Seneca",
+            "The best revenge is not to be like your enemy. – Marcus Aurelius",
+            "If it is not right do not do it; if it is not true do not say it. – Marcus Aurelius",
+            "No person has the power to have everything they want, but it is in their power not to want what they don't have. – Seneca",
+            "The happiness of your life depends upon the quality of your thoughts. – Marcus Aurelius",
+            "Curb your desire—don’t set your heart on so many things and you will get what you need. – Epictetus",
+            "Difficulty shows what men are. – Epictetus",
+            "Begin at once to live, and count each separate day as a separate life. – Seneca",
+            "When you arise in the morning think of what a privilege it is to be alive, to think, to enjoy, to love. – Marcus Aurelius",
+            "Wealth consists not in having great possessions, but in having few wants. – Epictetus",
+            "Man is not worried by real problems so much as by his imagined anxieties about real problems. – Epictetus",
+            "It is not death that a man should fear, but he should fear never beginning to live. – Marcus Aurelius",
+            "Luck is what happens when preparation meets opportunity. – Seneca",
+            "First say to yourself what you would be; and then do what you have to do. – Epictetus",
+            "So it is: we are not given a short life but we make it short, and we are not ill-supplied but wasteful of it. – Seneca",
+            "Accept the things to which fate binds you, and love the people with whom fate brings you together, but do so with all your heart. – Marcus Aurelius",
+            "To be evenminded is the greatest virtue. – Heraclitus",
+            "No man is free who is not master of himself. – Epictetus",
+            "Associate with people who are likely to improve you. – Seneca",
+            "The soul becomes dyed with the color of its thoughts. – Marcus Aurelius",
+            "He suffers more than necessary, who suffers before it is necessary. – Seneca",
+            "Don't explain your philosophy. Embodiment it. – Epictetus",
+            "Very little is needed to make a happy life; it is all within yourself, in your way of thinking. – Marcus Aurelius",
+            "Wherever there is a human being, there is an opportunity for a kindness. – Seneca",
+            "How long are you going to wait before you demand the best for yourself? – Epictetus",
+            "Confine yourself to the present. – Marcus Aurelius",
+            "We carry our fetters with us. – Seneca",
+            "Freedom is the only worthy goal in life. It is won by disregarding things that lie beyond our control. – Epictetus",
+            "Live as if you were to die tomorrow. Learn as if you were to live forever. – Mahatma Gandhi",
+            "The unexamined life is not worth living. – Socrates",
+            "I cannot teach anybody anything. I can only make them think. – Socrates",
+            "There is only one way to happiness and that is to cease worrying about things which are beyond the power of our will. – Epictetus",
+            "Time is the most valuable thing a man can spend. – Diogenes",
+            "What we achieve inwardly will change outer reality. – Plutarch",
+            "Silence is better than unmeaning words. – Pythagoras",
+            "Know thyself. – Socrates",
+            "Wise men speak because they have something to say; fools because they have to say something. – Plato",
+            "We are what we repeatedly do. Excellence, then, is not an act, but a habit. – Aristotle",
+            "He who has a why to live can bear almost any how. – Friedrich Nietzsche",
+            "To live is to suffer, to survive is to find some meaning in the suffering. – Friedrich Nietzsche",
+            "The only true wisdom is in knowing you know nothing. – Socrates",
+            "Be kind, for everyone you meet is fighting a hard battle. – Plato",
+            "The mind is everything. What you think you become. – Buddha",
+            "Do not spoil what you have by desiring what you have not; remember that what you now have was once among the things you only hoped for. – Epicurus",
+            "It is impossible for a man to learn what he thinks he already knows. – Epictetus",
+            "A gem cannot be polished without friction, nor a man perfected without trials. – Seneca",
+            "The more we value things outside our control, the less control we have. – Epictetus",
+            "Reject your sense of injury and the injury itself disappears. – Marcus Aurelius",
+            "If you are distressed by anything external, the pain is not due to the thing itself, but to your estimate of it; and this you have the power to revoke at any moment. – Marcus Aurelius",
+            "Life is very short and anxious for those who forget the past, neglect the present, and fear the future. – Seneca",
+            "Throw away your books; stop letting yourself be distracted. – Marcus Aurelius",
+            "He is a wise man who does not grieve for the things which he has not, but rejoices for those which he has. – Epictetus",
+            "If a man knows not to which port he sails, no wind is favorable. – Seneca",
+            "Whatever happens to you has been waiting to happen since the beginning of time. – Marcus Aurelius",
+            "Make the best use of what is in your power, and take the rest as it happens. – Epictetus",
+            "I begin to speak only when I'm certain what I'll say isn't better left unsaid. – Cato the Younger",
+            "To bear trials with a calm mind robs misfortune of its strength and burden. – Seneca",
+            "The key is to keep company only with people who uplift you, whose presence calls forth your best. – Epictetus",
+            "Look well into the self; there is a source of strength which will always spring up if you will always look. – Marcus Aurelius",
+            "Nothing, to my way of thinking, is a better proof of a well ordered mind than a man’s ability to stop just where he is and pass some time in his own company. – Seneca",
+            "Be silent for the most part, or, if you speak, say only what is necessary and in a few words. – Epictetus",
+            "Everything we hear is an opinion, not a fact. Everything we see is a perspective, not the truth. – Marcus Aurelius",
+            "While we wait for life, life passes. – Seneca",
+            "Circumstances don't make the man, they only reveal him to himself. – Epictetus",
+            "Loss is nothing else but change, and change is Nature's delight. – Marcus Aurelius",
+            "Whatever is begun in anger ends in shame. – Benjamin Franklin",
+            "Knowing others is intelligence; knowing yourself is true wisdom. – Lao Tzu",
+            "He who conquers others is strong; he who conquers himself is mighty. – Lao Tzu",
+            "Act only according to that maxim whereby you can, at the same time, will that it should become a universal law. – Immanuel Kant",
+            "Happiness is not an ideal of reason, but of imagination. – Immanuel Kant",
+            "Whatever you are, be a good one. – Abraham Lincoln",
+            "The only thing we have to fear is fear itself. – Franklin D. Roosevelt",
+            "In the midst of chaos, there is also opportunity. – Sun Tzu",
+            "The journey of a thousand miles begins with one step. – Lao Tzu",
+            "That which does not kill us makes us stronger. – Friedrich Nietzsche",
+            "God is dead! He remains dead! And we have killed him. – Friedrich Nietzsche",
+            "Man is condemned to be free. – Jean-Paul Sartre",
+            "Hell is other people. – Jean-Paul Sartre",
+            "One is not born, but rather becomes, a woman. – Simone de Beauvoir",
+            "I think, therefore I am. – René Descartes",
+            "To be is to be perceived. – George Berkeley",
+            "Liberty consists in doing what one desires. – John Stuart Mill",
+            "The greater the difficulty, the more glory in surmounting it. – Epicurus",
+            "No man ever steps in the same river twice. – Heraclitus",
+            "Change is the only constant in life. – Heraclitus",
+            "Education is the kindling of a flame, not the filling of a vessel. – Socrates",
+            "Wonder is the beginning of wisdom. – Socrates",
+            "Beware the barrenness of a busy life. – Socrates",
+            "Courage is knowing what not to fear. – Plato",
+            "At the touch of love everyone becomes a poet. – Plato",
+            "Music is a moral law. It gives soul to the universe, wings to the mind, flight to the imagination, and charm and gaiety to life and to everything. – Plato",
+            "Knowing yourself is the beginning of all wisdom. – Aristotle",
+            "It is the mark of an educated mind to be able to entertain a thought without accepting it. – Aristotle",
+            "Happiness depends upon ourselves. – Aristotle",
+            "A friend to all is a friend to none. – Aristotle",
+            "Patience is bitter, but its fruit is sweet. – Aristotle",
+            "To perceive is to suffer. – Aristotle",
+            "The roots of education are bitter, but the fruit is sweet. – Aristotle",
+            "Whosoever is delighted in solitude is either a wild beast or a god. – Aristotle",
+            "I count him braver who overcomes his desires than him who conquers his enemies; for the hardest victory is over self. – Aristotle",
+            "The aim of art is to represent not the outward appearance of things, but their inward significance. – Aristotle",
+            "You will never do anything in this world without courage. It is the greatest quality of the mind next to honor. – Aristotle",
+            "The whole is more than the sum of its parts. – Aristotle",
+            "Pleasure in the job puts perfection in the work. – Aristotle",
+            "All men by nature desire to know. – Aristotle",
+            "Educating the mind without educating the heart is no education at all. – Aristotle",
+            "Hope is a waking dream. – Aristotle",
+            "No great mind has ever existed without a touch of madness. – Aristotle",
+            "Happiness is the meaning and the purpose of life, the whole aim and end of human existence. – Aristotle",
+            "He who cannot be a good follower cannot be a good leader. – Aristotle",
+            "Man is by nature a political animal. – Aristotle",
+            "The energy of the mind is the essence of life. – Aristotle",
+            "The worst form of inequality is to try to make unequal things equal. – Aristotle",
+            "A probable impossibility is preferable to an improbable possibility. – Aristotle",
+            "Learning is not child's play; we cannot learn without pain. – Aristotle",
+            "Dignity does not consist in possessing honors, but in deserving them. – Aristotle",
+            "The law is reason, free from passion. – Aristotle",
+            "All paid jobs absorb and degrade the mind. – Aristotle",
+            "Misfortune shows those who are not really friends. – Aristotle",
+            "Fear is pain arising from the anticipation of evil. – Aristotle",
+            "Philosophy can make people sick. – Aristotle",
+            "The secret of humor is surprise. – Aristotle",
+            "Liars when they speak the truth are not believed. – Aristotle",
+            "To write well, express yourself like the common people, but think like a wise man. – Aristotle",
+            "One swallow does not make a summer, neither does one fine day; similarly one day or brief time of happiness does not make a person entirely happy. – Aristotle",
+            "The educated differ from the uneducated as much as the living differ from the dead. – Aristotle",
+            "Without friends no one would choose to live, though he had all other goods. – Aristotle",
+            "We give up leisure in order that we may have leisure, just as we go to war in order that we may have peace. – Aristotle",
+            "Whatever we learn to do, we learn by actually doing it. – Aristotle",
+            "The ideal man bears the accidents of life with dignity and grace, making the best of circumstances. – Aristotle",
+            "The soul never thinks without a picture. – Aristotle",
+            "It is best to rise from life as from a banquet, neither thirsty nor drunken. – Aristotle",
+            "Bashfulness is an ornament to youth, but a reproach to old age. – Aristotle",
+            "Wicked men obey from fear; good men, from love. – Aristotle",
+            "Piety requires us to honor truth above our friends. – Aristotle",
+            "Even when laws have been written down, they ought not always to remain unaltered. – Aristotle",
+            "The greatest virtues are those which are most useful to other persons. – Aristotle",
+            "Greatness of spirit is accompanied by simplicity and sincerity. – Aristotle",
+            "The gods too are fond of a joke. – Aristotle",
+            "Poetry is finer and more philosophical than history; for poetry expresses the universal, and history only the particular. – Aristotle",
+            "Time crumbles things; everything grows old under the power of Time and is forgotten through the lapse of Time. – Aristotle",
+            "Humor is the only test of gravity, and gravity of humor; for a subject which will not bear raillery is suspicious, and a jest which will not bear serious examination is false wisdom. – Aristotle",
+            "If you would understand anything, observe its beginning and its development. – Aristotle",
+            "Moral excellence comes about as a result of habit. We become just by doing just acts, temperate by doing temperate acts, brave by doing brave acts. – Aristotle",
+            "Quality is not an act, it is a habit. – Aristotle",
+            "In all things of nature there is something of the marvelous. – Aristotle",
+            "Those who educate children well are more to be honored than they who produce them; for these only gave them life, those the art of living well. – Aristotle",
+            "Wise men speak because they have something to say; fools because they have to say something. – Plato",
+            "We can easily forgive a child who is afraid of the dark; the real tragedy of life is when men are afraid of the light. – Plato",
+            "Thinking: the talking of the soul with itself. – Plato",
+            "Opinion is the medium between knowledge and ignorance. – Plato",
+            "There are three classes of men; lovers of wisdom, lovers of honor, and lovers of gain. – Plato",
+            "For a man to conquer himself is the first and noblest of all victories. – Plato",
+            "A good decision is based on knowledge and not on numbers. – Plato",
+            "The beginning is the most important part of the work. – Plato",
+            "Astronomy compels the soul to look upwards and leads us from this world to another. – Plato",
+            "Dictatorship naturally arises out of democracy, and the most aggravated form of tyranny and slavery out of the most extreme liberty. – Plato",
+            "Character is simply habit long continued. – Plutarch",
+            "To find a fault is easy; to do better may be difficult. – Plutarch",
+            "The mind is not a vessel to be filled but a fire to be kindled. – Plutarch",
+            "Painting is silent poetry, and poetry is painting that speaks. – Plutarch",
+            "An imbalance between rich and poor is the oldest and most fatal ailment of all republics. – Plutarch",
+            "The whole life of man is but a point in time; let us enjoy it. – Plutarch",
+            "Know how to listen, and you will profit even from those who talk badly. – Plutarch",
+            "To make no mistakes is not in the power of man; but from their errors and mistakes the wise and good learn wisdom for the future. – Plutarch",
+            "Silence at the proper season is wisdom, and better than any speech. – Plutarch",
+            "The measure of a man is the way he bears up under misfortune. – Plutarch",
+            "It is a thing of no great difficulty to raise objections against another man's oration, nay, it is a very easy matter; but to produce a better in its place is a work extremely troublesome. – Plutarch",
+            "Rest is the sweet sauce of labor. – Plutarch",
+            "The very spring and root of honesty and virtue lie in good education. – Plutarch",
+            "Adversity is the only balance to weigh friends. – Plutarch",
+            "Courage stands halfway between cowardice and rashness, one of which is a lack, the other an excess of courage. – Plutarch",
+            "It is part of a good man to do great and noble deeds, though he risk everything. – Plutarch",
+            "Prosperity is no just scale; adversity is the only balance to weigh friends. – Plutarch",
+            "Do not speak of your happiness to one less fortunate than yourself. – Plutarch",
+            "Fate leads the willing and drags the unwilling. – Seneca",
+            "There is no easy way from the earth to the stars. – Seneca",
+            "One of the most beautiful qualities of true friendship is to understand and to be understood. – Seneca",
+            "Nothing is more honorable than a grateful heart. – Seneca",
+            "It is not the man who has too little, but the man who craves more, that is poor. – Seneca",
+            "Every new beginning comes from some other beginning's end. – Seneca",
+            "Only time can heal what reason cannot. – Seneca",
+            "As is a tale, so is life: not how long it is, but how good it is, is what matters. – Seneca",
+            "If you wish to be loved, love. – Seneca",
+            "There is no delight in owning anything unshared. – Seneca",
+            "Timendi causa est nescire - Ignorance is the cause of fear. – Seneca",
+            "Life, if well lived, is long enough. – Seneca",
+            "While we are postponing, life speeds by. – Seneca",
+            "A sword never kills anybody; it is a tool in the killer's hand. – Seneca",
+            "Religion is regarded by the common people as true, by the wise as false, and by the rulers as useful. – Seneca",
+            "It is quality rather than quantity that matters. – Seneca",
+            "We learn not in the school, but in life. – Seneca",
+            "Sometimes even to live is an act of courage. – Seneca",
+            "Hang on to your youthful enthusiasms -- you’ll be able to use them better when you’re older. – Seneca",
+            "If a man does not know to what port he is steering, no wind is favorable. – Seneca",
+            "He who is brave is free. – Seneca",
+            "Difficulties strengthen the mind, as labor does the body. – Seneca",
+            "You act like mortals in all that you fear, and like immortals in all that you desire. – Seneca",
+            "True happiness is to enjoy the present, without anxious dependence upon the future. – Seneca",
+            "It is difficult to bring people to goodness with lessons, but it is easy to do so by example. – Seneca",
+            "Anger, if not restrained, is frequently more hurtful to us than the injury that provokes it. – Seneca",
+            "Wealth is the slave of a wise man, the master of a fool. – Seneca",
+            "Of all people only those are at leisure who make time for philosophy, only they truly live. – Seneca",
+            "It is a rough road that leads to the heights of greatness. – Seneca",
+            "The sun also shines on the wicked. – Seneca",
+            "Things that were hard to bear are sweet to remember. – Seneca",
+            "No man was ever wise by chance. – Seneca",
+            "To expect punishment is to suffer it; and to earn it is to expect it. – Seneca",
+            "He who has much wishes for more. – Seneca",
+            "Brave men rejoice in adversity, just as brave soldiers triumph in war. – Seneca",
+            "Fire tests gold, suffering tests brave men. – Seneca",
+            "The mind that is anxious about future events is miserable. – Seneca",
+            "Life is like a play: it's not the length, but the excellence of the acting that matters. – Seneca",
+            "We are more often frightened than hurt; and we suffer more from imagination than from reality. – Seneca",
+            "Whatever you have, you must either use or lose. – Henry Ford (Stoic in nature)",
+            "Failure is simply the opportunity to begin again, this time more intelligently. – Henry Ford (Stoic in nature)",
+            "Whether you think you can, or you think you can't – you're right. – Henry Ford",
+            "Obstacles are those frightful things you see when you take your eyes off your goal. – Henry Ford",
+            "If I had asked people what they wanted, they would have said faster horses. – Henry Ford",
+            "You can't build a reputation on what you are going to do. – Henry Ford",
+            "Don't find fault, find a remedy. – Henry Ford",
+            "A business that makes nothing but money is a poor business. – Henry Ford",
+            "Quality means doing it right when no one is looking. – Henry Ford",
+            "Thinking is the hardest work there is, which is probably the reason why so few engage in it. – Henry Ford",
+            "Coming together is a beginning; keeping together is progress; working together is success. – Henry Ford",
+            "Nothing is particularly hard if you divide it into small jobs. – Henry Ford",
+            "The only real mistake is the one from which we learn nothing. – Henry Ford",
+            "It is well enough that people of the nation do not understand our banking and monetary system, for if they did, I believe there would be a revolution before morning. – Henry Ford",
+            "If money is your hope for independence you will never have it. The only real security that a man will have in this world is a reserve of knowledge, experience, and ability. – Henry Ford",
+            "When everything seems to be going against you, remember that the airplane takes off against the wind, not with it. – Henry Ford",
+            "Vision without execution is just hallucination. – Henry Ford",
+            "You can't learn in school what the world is going to do next year. – Henry Ford",
+            "Everything comes to him who hustles while he waits. – Henry Ford",
+            "There is no man living that can not do more than he thinks he can. – Henry Ford",
+            "Even a mistake may turn out to be the one thing necessary to a worthwhile achievement. – Henry Ford",
+            "Anyone who stops learning is old, whether at twenty or eighty. Anyone who keeps learning stays young. – Henry Ford",
+            "My best friend is the one who brings out the best in me. – Henry Ford",
+            "One of the greatest discoveries a man makes, one of his great surprises, is to find he can do what he was afraid he couldn't do. – Henry Ford",
+            "Most people spend more time and energy going around problems than in trying to solve them. – Henry Ford",
+            "It has been my observation that most people get ahead during the time that others waste. – Henry Ford",
+            "I am not a product of my circumstances. I am a product of my decisions. – Stephen Covey",
+            "The main thing is to keep the main thing the main thing. – Stephen Covey",
+            "To change ourselves effectively, we first had to change our perceptions. – Stephen Covey",
+            "Most of us spend too much time on what is urgent and not enough time on what is important. – Stephen Covey",
+            "Seek first to understand, then to be understood. – Stephen Covey",
+            "Live out of your imagination, not your history. – Stephen Covey",
+            "Trust is the glue of life. It's the most essential ingredient in effective communication. – Stephen Covey",
+            "The key is not to prioritize what's on your schedule, but to schedule your priorities. – Stephen Covey",
+            "Listen with the intent to understand, not the intent to reply. – Stephen Covey",
+            "You have to decide what your highest priorities are and have the courage—pleasantly, smilingly, nonapologetically, to say 'no' to other things. – Stephen Covey",
+            "Habit is the intersection of knowledge (what to do), skill (how to do), and desire (want to do). – Stephen Covey",
+            "We are free to choose our actions, . . . but we are not free to choose the consequences of these actions. – Stephen Covey",
+            "Treat a man as he is and he will remain as he is. Treat a man as he can and should be and he will become as he can and should be. – Stephen Covey",
+            "Strength lies in differences, not in similarities. – Stephen Covey",
+            "Love is a verb. Love – the feeling – is a fruit of love, the verb. – Stephen Covey",
+            "But until a person can say deeply and honestly, 'I am what I am today because of the choices I made yesterday,' that person cannot say, 'I choose otherwise.' – Stephen Covey",
+            "Sow a thought, reap an action; sow an action, reap a habit; sow a habit, reap a character; sow a character, reap a destiny. – Stephen Covey",
+            "If we keep doing what we're doing, we're going to keep getting what we're getting. – Stephen Covey",
+            "Motivation is a fire from within. If someone else tries to light that fire under you, chances are it will burn very briefly. – Stephen Covey",
+            "Be a light, not a judge. Be a model, not a critic. – Stephen Covey",
+            "Your most important work is always ahead of you, never behind you. – Stephen Covey",
+            "While we cannot control the weather, we can control the atmosphere of our minds. – Stephen Covey",
+            "It's not what happens to us, but our response to what happens to us that hurts us. – Stephen Covey",
+            "Accountability breeds response-ability. – Stephen Covey",
+            "Just as we develop our physical muscles through overcoming opposition - such as lifting weights - we develop our character muscles by overcoming challenges and adversity. – Stephen Covey",
+            "The way we see the problem is the problem. – Stephen Covey",
+            "To know and not to do is really not to know. – Stephen Covey",
+            "In the last analysis, what we are communicates far more eloquently than anything we say or do. – Stephen Covey",
+            "Admission of ignorance is often the first step in our education. – Stephen Covey",
+            "Our character is basically a composite of our habits. Because they are consistent, often unconscious patterns, they constantly, daily, express our character. – Stephen Covey"
+        ];
+
+        function setDailyQuote() {
+            const now = new Date();
+            const start = new Date(now.getFullYear(), 0, 0);
+            const diff = now - start;
+            const oneDay = 1000 * 60 * 60 * 24;
+            const dayOfYear = Math.floor(diff / oneDay);
+            
+            // Use modulo to ensure we always get a valid index even if we have fewer quotes than days or leap years
+            const quoteIndex = dayOfYear % quotes.length;
+            quoteEl.textContent = `"${quotes[quoteIndex]}"`;
+        }
+        
+        setDailyQuote();
+
+
+        // --- Functions ---
+
+        function saveTasks() {
+            localStorage.setItem('dailyFlowTasks', JSON.stringify(tasks));
+            renderTasks();
+        }
+
+        function saveMonthlyGoals() {
+            localStorage.setItem('dailyFlowMonthlyGoals', JSON.stringify(monthlyGoals));
+            renderMonthlyGoals();
+        }
+
+        function renderTasks() {
+            taskListEl.innerHTML = '';
+            
+            // Filter out tasks not for today IF they are recurring
+            const todayIndex = new Date().getDay();
+            const todaysTasks = tasks.filter(task => {
+                if (!task.recurring) return true; // Always show one-time tasks until deleted
+                if (!task.repeatDays || task.repeatDays.length === 0) return true; // Fallback: If recurring but no days set, show everyday
+                return task.repeatDays.includes(todayIndex);
+            });
+            
+            // Sort by time
+            todaysTasks.sort((a, b) => a.time.localeCompare(b.time));
+
+            if (todaysTasks.length === 0) {
+                taskListEl.appendChild(emptyStateEl);
+                emptyStateEl.classList.remove('hidden');
+                updateProgress();
+                return;
+            }
+            
+            emptyStateEl.classList.add('hidden');
+
+            todaysTasks.forEach(task => {
+                const taskEl = document.createElement('div');
+                taskEl.className = `flex flex-col bg-white rounded-2xl shadow-sm mb-3 border border-gray-100 overflow-hidden`;
+                
+                // Generate recurring text (e.g., "Mon, Wed")
+                let recurringText = '';
+                if(task.recurring && task.repeatDays && task.repeatDays.length < 7) {
+                     const daysMap = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                     recurringText = task.repeatDays.map(d => daysMap[d]).join(', ');
+                } else if (task.recurring) {
+                    recurringText = 'Daily';
+                }
+
+                const recurringIcon = task.recurring ? `
+                    <div class="flex items-center ml-2 text-[#007AFF] text-[10px] font-medium bg-blue-50 px-1.5 py-0.5 rounded">
+                        <i data-lucide="repeat" class="w-3 h-3 mr-1"></i>
+                        ${recurringText}
+                    </div>
+                ` : '';
+                
+                // Logic for Time Display (Block vs Point)
+                let timeDisplayHTML = '';
+                const formattedStart = formatTime(task.time);
+                
+                if (task.endTime) {
+                    const formattedEnd = formatTime(task.endTime);
+                    timeDisplayHTML = `
+                         <div class="flex items-center flex-wrap">
+                            <p class="task-time text-[13px] text-[#007AFF] font-medium flex items-center">
+                                <i data-lucide="clock" class="w-3 h-3 mr-1"></i>
+                                ${formattedStart} - ${formattedEnd}
+                            </p>
+                            ${recurringIcon}
+                        </div>
+                    `;
+                } else {
+                    const durationHtml = task.duration ? `
+                        <span class="text-gray-300 text-[10px] mx-1">•</span>
+                        <p class="text-[13px] text-gray-400 font-medium">${task.duration}m</p>
+                    ` : '';
+                    
+                    timeDisplayHTML = `
+                        <div class="flex items-center flex-wrap">
+                             <p class="task-time text-[13px] text-[#007AFF] font-medium flex items-center">
+                                <i data-lucide="clock" class="w-3 h-3 mr-1"></i>
+                                ${formattedStart}
+                            </p>
+                            ${durationHtml}
+                            ${recurringIcon}
+                        </div>
+                    `;
+                }
+
+                // Subtask HTML generation
+                let subtasksHTML = '';
+                const hasSubtasks = task.subtasks && task.subtasks.length > 0;
+                const isExpanded = expandedTasks.has(task.id);
+
+                if (hasSubtasks) {
+                    subtasksHTML = `
+                        <div class="${isExpanded ? 'block' : 'hidden'} px-4 pb-4 pt-0 border-t border-gray-50 bg-gray-50/50">
+                            <div class="pt-3 space-y-2">
+                                ${task.subtasks.map((sub, idx) => `
+                                    <div class="flex items-start group">
+                                         <label class="cursor-pointer relative flex items-center justify-center w-5 h-5 mr-3 mt-0.5 flex-shrink-0">
+                                            <input type="checkbox" class="appearance-none w-4 h-4 border-2 border-gray-300 rounded checked:bg-gray-400 checked:border-gray-400 transition-all"
+                                                ${sub.completed ? 'checked' : ''} 
+                                                onchange="toggleSubtask('${task.id}', ${idx})">
+                                            <svg class="w-3 h-3 text-white absolute pointer-events-none ${sub.completed ? 'opacity-100' : 'opacity-0'}" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
+                                        </label>
+                                        <span class="text-[13px] text-gray-600 ${sub.completed ? 'line-through text-gray-400' : ''}">${escapeHtml(sub.text)}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+
+                taskEl.innerHTML = `
+                    <div class="flex items-center p-4 ${task.completed ? 'opacity-60' : ''} transition-opacity">
+                        <label class="checkbox-wrapper cursor-pointer relative flex items-center justify-center w-8 h-8 mr-4">
+                            <input type="checkbox" class="absolute opacity-0 w-full h-full z-10 cursor-pointer" 
+                                ${task.completed ? 'checked' : ''} 
+                                onchange="toggleTask('${task.id}')">
+                            <div class="w-6 h-6 border-2 border-gray-300 rounded-full transition-all duration-200 flex items-center justify-center bg-white">
+                                <svg class="w-3.5 h-3.5 text-white opacity-0 transition-opacity duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
+                            </div>
+                        </label>
+                        
+                        <div class="flex-1 min-w-0" onclick="${hasSubtasks ? `toggleExpand('${task.id}')` : `toggleTask('${task.id}')`}">
+                            <h3 class="task-title text-[17px] font-medium text-gray-900 truncate leading-snug ${task.completed ? 'line-through text-gray-500' : ''}">${escapeHtml(task.title)}</h3>
+                            <div class="mt-0.5">
+                               ${timeDisplayHTML}
+                            </div>
+                        </div>
+
+                        <div class="flex items-center">
+                            ${hasSubtasks ? `
+                                <button onclick="toggleExpand('${task.id}')" class="p-2 text-gray-400 hover:text-[#007AFF] transition-colors mr-1">
+                                    <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-5 h-5"></i>
+                                </button>
+                            ` : ''}
+                            <button onclick="deleteTask('${task.id}')" class="p-2 text-gray-300 hover:text-red-500 transition-colors active:scale-90">
+                                <i data-lucide="trash-2" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </div>
+                    ${subtasksHTML}
+                `;
+                taskListEl.appendChild(taskEl);
+            });
+            
+            lucide.createIcons();
+            updateProgress();
+        }
+
+        function renderMonthlyGoals() {
+            monthlyGoalsListEl.innerHTML = '';
+            
+            if (monthlyGoals.length === 0) {
+                monthlyGoalsListEl.innerHTML = `<p class="text-gray-400 text-xs italic pl-1">No monthly goals yet.</p>`;
+                return;
+            }
+
+            monthlyGoals.forEach((goal, index) => {
+                // Backwards compatibility check (if goal was string from previous version)
+                const title = goal.title || goal.text;
+                const isCompleted = goal.completed || false;
+                
+                const dateHtml = goal.date ? `
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${isCompleted ? 'bg-gray-100 text-gray-400' : 'bg-orange-100 text-orange-800'} mt-1 mr-2 transition-colors">
+                        <i data-lucide="calendar" class="w-3 h-3 mr-1"></i>
+                        ${formatDateShort(goal.date)}
+                    </span>
+                ` : '';
+                const costHtml = goal.cost ? `
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${isCompleted ? 'bg-gray-100 text-gray-400' : 'bg-green-100 text-green-800'} mt-1 transition-colors">
+                        $${goal.cost}
+                    </span>
+                ` : '';
+
+                const goalEl = document.createElement('div');
+                goalEl.className = "flex items-start group py-1";
+                goalEl.innerHTML = `
+                    <label class="checkbox-wrapper goal-checkbox cursor-pointer relative flex items-center justify-center w-5 h-5 mr-3 mt-0.5 flex-shrink-0">
+                        <input type="checkbox" class="absolute opacity-0 w-full h-full z-10 cursor-pointer" 
+                            ${isCompleted ? 'checked' : ''} 
+                            onchange="toggleMonthlyGoal(${index})">
+                        <div class="w-4 h-4 border-2 border-gray-300 rounded transition-all duration-200 flex items-center justify-center">
+                             <svg class="w-3 h-3 text-white opacity-0 transition-opacity duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
+                        </div>
+                    </label>
+                    
+                    <div class="flex-1 min-w-0 transition-opacity duration-200 ${isCompleted ? 'opacity-50' : ''}">
+                        <span class="text-sm text-gray-700 font-medium block transition-all ${isCompleted ? 'line-through text-gray-400' : ''}" onclick="toggleMonthlyGoal(${index})">${escapeHtml(title)}</span>
+                        <div class="flex flex-wrap">
+                            ${dateHtml}
+                            ${costHtml}
+                        </div>
+                    </div>
+                    <button onclick="deleteMonthlyGoal(${index})" class="text-gray-300 hover:text-red-500 p-1 opacity-0 group-hover:opacity-100 transition-opacity ml-2">
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                `;
+                monthlyGoalsListEl.appendChild(goalEl);
+            });
+            lucide.createIcons();
+        }
+
+        // --- Goal Modal Functions ---
+
+        function openGoalModal() {
+            // Reset form
+            document.getElementById('goalTitleInput').value = '';
+            document.getElementById('goalDateInput').value = '';
+            document.getElementById('goalCostInput').value = '';
+            
+            goalModalOverlay.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                goalModalOverlay.classList.remove('opacity-0');
+                goalModalContent.classList.remove('scale-95');
+                goalModalContent.classList.add('scale-100');
+            });
+            setTimeout(() => document.getElementById('goalTitleInput').focus(), 100);
+        }
+
+        function closeGoalModal() {
+            goalModalOverlay.classList.add('opacity-0');
+            goalModalContent.classList.remove('scale-100');
+            goalModalContent.classList.add('scale-95');
+            setTimeout(() => {
+                goalModalOverlay.classList.add('hidden');
+            }, 200);
+        }
+
+        function addMonthlyGoal(e) {
+            e.preventDefault();
+            const title = document.getElementById('goalTitleInput').value;
+            const date = document.getElementById('goalDateInput').value;
+            const cost = document.getElementById('goalCostInput').value;
+
+            if (title) {
+                monthlyGoals.push({ 
+                    id: Date.now(),
+                    title: title,
+                    date: date || null,
+                    cost: cost || null,
+                    completed: false
+                });
+                saveMonthlyGoals();
+                closeGoalModal();
+            }
+        }
+
+        function toggleMonthlyGoal(index) {
+            monthlyGoals[index].completed = !monthlyGoals[index].completed;
+            saveMonthlyGoals();
+        }
+
+        function deleteMonthlyGoal(index) {
+            if(confirm("Remove this goal?")) {
+                monthlyGoals.splice(index, 1);
+                saveMonthlyGoals();
+            }
+        }
+
+        // --- Task Functions ---
+
+        // Handle Recurring Options UI
+        function toggleRecurringOptions() {
+            if (recurringInput.checked) {
+                recurringDaysContainer.classList.remove('hidden');
+                // Default: Select all days if none selected
+                const btns = document.querySelectorAll('.day-btn');
+                if (!document.querySelector('.day-btn.selected')) {
+                     btns.forEach(btn => btn.classList.add('selected'));
+                }
+            } else {
+                recurringDaysContainer.classList.add('hidden');
+            }
+        }
+
+        function toggleDay(btn) {
+            btn.classList.toggle('selected');
+        }
+
+        function addTask(e) {
+            e.preventDefault();
+            
+            const title = document.getElementById('taskInput').value;
+            const time = document.getElementById('timeInput').value;
+            const endTime = document.getElementById('endTimeInput').value;
+            const recurring = document.getElementById('recurringInput').checked;
+            const subtasksRaw = document.getElementById('subtasksInput').value;
+            
+            let repeatDays = [];
+            if (recurring) {
+                const btns = document.querySelectorAll('.day-btn');
+                btns.forEach(btn => {
+                    if (btn.classList.contains('selected')) {
+                        repeatDays.push(parseInt(btn.dataset.day));
+                    }
+                });
+                // If recurring is checked but no days selected, default to today? Or force at least one? 
+                // Let's default to today if empty to prevent "invisible" recurring tasks.
+                if (repeatDays.length === 0) {
+                    repeatDays.push(new Date().getDay());
+                }
+            }
+
+            if (!title || !time) return;
+
+            // Parse Subtasks
+            const subtasks = subtasksRaw
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0)
+                .map(text => ({ text, completed: false }));
+
+            const newTask = {
+                id: Date.now().toString(),
+                title,
+                time,
+                endTime: endTime || null,
+                duration: null, 
+                recurring,
+                repeatDays: recurring ? repeatDays : null,
+                completed: false,
+                subtasks: subtasks
+            };
+
+            tasks.push(newTask);
+            saveTasks();
+            
+            // Reset form and close sheet
+            document.getElementById('taskInput').value = '';
+            document.getElementById('endTimeInput').value = '';
+            document.getElementById('subtasksInput').value = '';
+            document.getElementById('recurringInput').checked = false;
+            recurringDaysContainer.classList.add('hidden');
+            document.querySelectorAll('.day-btn').forEach(b => b.classList.remove('selected'));
+            closeSheet();
+        }
+
+        function toggleTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                
+                // Automatically mark all subtasks to match parent
+                if (task.subtasks && task.subtasks.length > 0) {
+                    task.subtasks.forEach(st => st.completed = task.completed);
+                }
+                
+                saveTasks();
+            }
+        }
+        
+        function toggleExpand(id) {
+            if (expandedTasks.has(id)) {
+                expandedTasks.delete(id);
+            } else {
+                expandedTasks.add(id);
+            }
+            renderTasks();
+        }
+
+        function toggleSubtask(taskId, subIndex) {
+            const task = tasks.find(t => t.id === taskId);
+            if (task && task.subtasks && task.subtasks[subIndex]) {
+                task.subtasks[subIndex].completed = !task.subtasks[subIndex].completed;
+                
+                // Automatically mark parent complete if all subtasks are done
+                // Automatically mark parent incomplete if any subtask is undone
+                const allDone = task.subtasks.every(st => st.completed);
+                task.completed = allDone;
+                
+                saveTasks();
+            }
+        }
+
+        function deleteTask(id) {
+            // Removed confirmation for instant deletion
+            tasks = tasks.filter(t => t.id !== id);
+            saveTasks();
+        }
+
+        function updateProgress() {
+            // Calculate progress based only on visible tasks for today
+            const todayIndex = new Date().getDay();
+            const todaysTasks = tasks.filter(task => {
+                if (!task.recurring) return true; 
+                if (!task.repeatDays || task.repeatDays.length === 0) return true; 
+                return task.repeatDays.includes(todayIndex);
+            });
+
+            if (todaysTasks.length === 0) {
+                progressRing.style.strokeDashoffset = 100;
+                progressText.textContent = '0%';
+                return;
+            }
+            
+            const completedCount = todaysTasks.filter(t => t.completed).length;
+            const percent = Math.round((completedCount / todaysTasks.length) * 100);
+            
+            // SVG Circle circumference is ~100
+            const circumference = 100; 
+            const offset = circumference - (percent / 100) * circumference;
+            
+            progressRing.style.strokeDashoffset = offset;
+            progressText.textContent = `${percent}%`;
+        }
+
+        // --- UI Helpers ---
+
+        function openSheet() {
+            sheetOverlay.classList.remove('hidden');
+            // Small delay to allow display:block to render before opacity transition
+            requestAnimationFrame(() => {
+                sheetOverlay.classList.remove('opacity-0');
+                actionSheet.classList.remove('translate-y-full');
+                actionSheet.classList.add('translate-y-0');
+            });
+            document.getElementById('taskInput').focus();
+        }
+
+        function closeSheet() {
+            sheetOverlay.classList.add('opacity-0');
+            actionSheet.classList.remove('translate-y-0');
+            actionSheet.classList.add('translate-y-full');
+            
+            setTimeout(() => {
+                sheetOverlay.classList.add('hidden');
+            }, 300);
+        }
+
+        function formatTime(time24) {
+            if(!time24) return '';
+            const [hours, minutes] = time24.split(':');
+            const h = parseInt(hours, 10);
+            const ampm = h >= 12 ? 'PM' : 'AM';
+            const h12 = h % 12 || 12;
+            return `${h12}:${minutes} ${ampm}`;
+        }
+
+        function formatDateShort(dateString) {
+            if (!dateString) return '';
+            // Create date object and adjust for timezone offset to display correctly
+            const date = new Date(dateString);
+            const userTimezoneOffset = date.getTimezoneOffset() * 60000;
+            const adjustedDate = new Date(date.getTime() + userTimezoneOffset);
+            
+            return adjustedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Initial Render
+        renderTasks();
+        renderMonthlyGoals();
+
+    </script>
+</body>
+</html>
